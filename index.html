@@ -217,6 +217,12 @@
           <button id="bNewProj">Proyek baru</button>
           <input type="file" id="fProj" accept=".json,application/json" hidden>
         </div>
+        <label>Video hasil ekspor lama yang terputar cuma beberapa detik</label>
+        <div class="btns">
+          <button id="bFixMp4">🔧 Rapikan file MP4 lama</button>
+          <input type="file" id="fFixMp4" accept="video/mp4,.mp4" hidden>
+        </div>
+        <div class="hint">Hasilnya disimpan sebagai file baru berakhiran <b>-rapi.mp4</b> (ke folder ekspor kalau sudah dipilih). File aslinya tidak diubah.</div>
       </div>
     </details>
   </aside>
@@ -754,6 +760,169 @@ $('bAutoSync').onclick = async () => {
   } finally { btn.disabled = false; }
 };
 
+/* ---------- MP4 tidy-up: fragmented MP4 → regular MP4 ----------
+   Chrome's MediaRecorder writes a *fragmented* MP4: an empty index (duration 0) followed by many
+   moof+mdat pieces. Some players (Drive preview, phone galleries) then play only the first piece
+   (~3 s). This rebuilds a normal MP4: one full index (moov, with real durations) up front and one
+   mdat. No re-encoding — the encoded samples are copied byte for byte. */
+function remuxFragmentedMp4(ab) {
+  const dv = new DataView(ab), u8 = new Uint8Array(ab);
+  const str = (o) => String.fromCharCode(u8[o], u8[o + 1], u8[o + 2], u8[o + 3]);
+  const u64 = (o) => dv.getUint32(o) * 4294967296 + dv.getUint32(o + 4);
+  function boxes(start, end) {
+    const out = [];
+    for (let p = start; p + 8 <= end;) {
+      let size = dv.getUint32(p), hdr = 8; const type = str(p + 4);
+      if (size === 1) { size = u64(p + 8); hdr = 16; } else if (size === 0) size = end - p;
+      if (size < hdr || p + size > end) break;
+      out.push({ type, start: p, end: p + size, body: p + hdr }); p += size;
+    }
+    return out;
+  }
+  const kids = (b) => boxes(b.body, b.end);
+  const find = (list, t) => list.find(b => b.type === t);
+  const raw = (b) => u8.slice(b.start, b.end);
+
+  const top = boxes(0, ab.byteLength);
+  const moov = find(top, 'moov');
+  if (!moov || !top.some(b => b.type === 'moof')) return null;     // already a normal MP4
+  const mk = kids(moov), mvhd = find(mk, 'mvhd');
+  const movieTs = dv.getUint32(mvhd.body + (u8[mvhd.body] === 1 ? 20 : 12));
+  const trex = {};
+  const mvex = find(mk, 'mvex');
+  if (mvex) for (const b of kids(mvex)) if (b.type === 'trex') {
+    const o = b.body + 4;
+    trex[dv.getUint32(o)] = { dur: dv.getUint32(o + 8), size: dv.getUint32(o + 12), flags: dv.getUint32(o + 16) };
+  }
+  const tracks = {};
+  for (const t of mk.filter(b => b.type === 'trak')) {
+    const tk = kids(t), tkhd = find(tk, 'tkhd'), mdia = find(tk, 'mdia'), md = kids(mdia);
+    const mdhd = find(md, 'mdhd'), hdlr = find(md, 'hdlr'), minf = find(md, 'minf'), mi = kids(minf);
+    const stbl = find(mi, 'stbl');
+    const id = dv.getUint32(tkhd.body + (u8[tkhd.body] === 1 ? 20 : 12));
+    tracks[id] = {
+      id, tkhd: raw(tkhd), mdhd: raw(mdhd), hdlr: raw(hdlr), handler: str(hdlr.body + 8),
+      ts: dv.getUint32(mdhd.body + (u8[mdhd.body] === 1 ? 20 : 12)),
+      minfOther: mi.filter(b => b.type !== 'stbl').map(raw), stsd: raw(find(kids(stbl), 'stsd')),
+      samples: [], chunks: [], firstTime: null, time: 0,
+    };
+  }
+  // walk the fragments
+  for (const moof of top.filter(b => b.type === 'moof')) {
+    for (const traf of kids(moof).filter(b => b.type === 'traf')) {
+      const tb = kids(traf), tfhd = find(tb, 'tfhd');
+      const tf = dv.getUint32(tfhd.body) & 0xffffff; let o = tfhd.body + 4;
+      const tr = tracks[dv.getUint32(o)]; o += 4; if (!tr) continue;
+      const def = Object.assign({ dur: 0, size: 0, flags: 0 }, trex[tr.id]);
+      let base = moof.start;
+      if (tf & 0x1) { base = u64(o); o += 8; }
+      if (tf & 0x2) o += 4;
+      if (tf & 0x8) { def.dur = dv.getUint32(o); o += 4; }
+      if (tf & 0x10) { def.size = dv.getUint32(o); o += 4; }
+      if (tf & 0x20) { def.flags = dv.getUint32(o); o += 4; }
+      const tfdt = find(tb, 'tfdt');
+      if (tfdt) {
+        const dt = u8[tfdt.body] === 1 ? u64(tfdt.body + 4) : dv.getUint32(tfdt.body + 4);
+        if (tr.firstTime === null) { tr.firstTime = dt; tr.time = dt; }
+        else if (dt !== tr.time && tr.samples.length) {      // gap/overlap: stretch the previous sample
+          const last = tr.samples[tr.samples.length - 1];
+          last.dur = Math.max(1, last.dur + (dt - tr.time)); tr.time = dt;
+        }
+      } else if (tr.firstTime === null) tr.firstTime = 0;
+      let dataPos = base;
+      for (const trun of tb.filter(b => b.type === 'trun')) {
+        const ver = u8[trun.body], fl = dv.getUint32(trun.body) & 0xffffff; let p = trun.body + 4;
+        const n = dv.getUint32(p); p += 4;
+        if (fl & 0x1) { dataPos = base + dv.getInt32(p); p += 4; }
+        let firstFlags = null; if (fl & 0x4) { firstFlags = dv.getUint32(p); p += 4; }
+        const chunk = { src: dataPos, n, bytes: 0 };
+        for (let i = 0; i < n; i++) {
+          const s = { dur: def.dur, size: def.size, flags: i === 0 && firstFlags !== null ? firstFlags : def.flags, cts: 0 };
+          if (fl & 0x100) { s.dur = dv.getUint32(p); p += 4; }
+          if (fl & 0x200) { s.size = dv.getUint32(p); p += 4; }
+          if (fl & 0x400) { const f = dv.getUint32(p); p += 4; if (!(i === 0 && firstFlags !== null)) s.flags = f; }
+          if (fl & 0x800) { s.cts = ver ? dv.getInt32(p) : dv.getUint32(p); p += 4; }
+          tr.samples.push(s); tr.time += s.dur; chunk.bytes += s.size; dataPos += s.size;
+        }
+        tr.chunks.push(chunk);
+      }
+    }
+  }
+  // ---- write the new file ----
+  const enc = new TextEncoder();
+  const U32 = (v) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, v); return b; };
+  const U64 = (v) => { const b = new Uint8Array(8), d = new DataView(b.buffer); d.setUint32(0, Math.floor(v / 4294967296)); d.setUint32(4, v >>> 0); return b; };
+  const I32 = (v) => { const b = new Uint8Array(4); new DataView(b.buffer).setInt32(0, v); return b; };
+  const cat = (parts) => { let n = 0; parts.forEach(p => n += p.length); const r = new Uint8Array(n); let o = 0; parts.forEach(p => { r.set(p, o); o += p.length; }); return r; };
+  const box = (type, ...parts) => { const body = cat(parts); return cat([U32(body.length + 8), enc.encode(type), body]); };
+  const fbox = (type, ver, flags, ...parts) => box(type, U32((ver << 24) | flags), ...parts);
+  const runs = (vals) => { const r = []; for (const v of vals) { const l = r[r.length - 1]; if (l && l[1] === v) l[0]++; else r.push([1, v]); } return r; };
+  // patch the duration field of mvhd / tkhd / mdhd (offsets depend on version)
+  const patchDur = (b, v0, v1, dur) => { const c = b.slice(), d = new DataView(c.buffer); if (c[8] === 1) { d.setUint32(v1, Math.floor(dur / 4294967296)); d.setUint32(v1 + 4, dur >>> 0); } else d.setUint32(v0, Math.min(dur, 0xffffffff)); return c; };
+
+  const list = Object.values(tracks).filter(t => t.samples.length);
+  let movieDur = 0;
+  for (const t of list) {
+    t.mediaDur = t.samples.reduce((a, s) => a + s.dur, 0);
+    t.delay = Math.round((t.firstTime || 0) * movieTs / t.ts);
+    t.movieDur = Math.round(t.mediaDur * movieTs / t.ts) + t.delay;
+    movieDur = Math.max(movieDur, t.movieDur);
+  }
+  const ftyp = box('ftyp', enc.encode('isom'), U32(512), enc.encode('isomiso2avc1mp41'));
+  function buildMoov(mdatData) {
+    const traks = list.map(t => {
+      const stts = runs(t.samples.map(s => s.dur));
+      const hasCts = t.samples.some(s => s.cts !== 0), negCts = t.samples.some(s => s.cts < 0);
+      const ctts = runs(t.samples.map(s => s.cts));
+      const video = t.handler === 'vide';
+      const sync = video ? t.samples.map((s, i) => (s.flags & 0x10000) ? 0 : i + 1).filter(Boolean) : null;
+      const stscRuns = []; t.chunks.forEach((c, i) => { const l = stscRuns[stscRuns.length - 1]; if (!l || l[1] !== c.n) stscRuns.push([i + 1, c.n]); });
+      const stbl = box('stbl', t.stsd,
+        fbox('stts', 0, 0, U32(stts.length), ...stts.flatMap(([n, d]) => [U32(n), U32(d)])),
+        ...(hasCts ? [fbox('ctts', negCts ? 1 : 0, 0, U32(ctts.length), ...ctts.flatMap(([n, c]) => [U32(n), negCts ? I32(c) : U32(c)]))] : []),
+        ...(sync && sync.length < t.samples.length ? [fbox('stss', 0, 0, U32(sync.length), ...sync.map(U32))] : []),
+        fbox('stsc', 0, 0, U32(stscRuns.length), ...stscRuns.flatMap(([f, n]) => [U32(f), U32(n), U32(1)])),
+        fbox('stsz', 0, 0, U32(0), U32(t.samples.length), ...t.samples.map(s => U32(s.size))),
+        fbox('co64', 0, 0, U32(t.chunks.length), ...t.chunks.map(c => U64(mdatData + c.dst))));
+      const edts = t.delay > 0 ? [box('edts', fbox('elst', 0, 0, U32(2), U32(t.delay), I32(-1), U32(0x10000), U32(t.movieDur - t.delay), U32(0), U32(0x10000)))] : [];
+      return box('trak', patchDur(t.tkhd, 28, 36, t.movieDur), ...edts,
+        box('mdia', patchDur(t.mdhd, 24, 32, t.mediaDur), t.hdlr, box('minf', ...t.minfOther, stbl)));
+    });
+    return box('moov', patchDur(raw(mvhd), 24, 32, movieDur), ...traks);
+  }
+  // chunks are copied into the new mdat in their original order
+  const all = list.flatMap(t => t.chunks).sort((a, b) => a.src - b.src);
+  let total = 0; for (const c of all) { c.dst = total; total += c.bytes; }
+  const big = total + 16 > 0xffffffff;
+  const mdatHdr = big ? cat([U32(1), enc.encode('mdat'), U64(total + 16)]) : cat([U32(total + 8), enc.encode('mdat')]);
+  const moovSize = buildMoov(0).length;                // size does not depend on the offsets (co64)
+  const moovOut = buildMoov(ftyp.length + moovSize + mdatHdr.length);
+  const out = new Uint8Array(ftyp.length + moovOut.length + mdatHdr.length + total);
+  let o = 0; out.set(ftyp, o); o += ftyp.length; out.set(moovOut, o); o += moovOut.length; out.set(mdatHdr, o); o += mdatHdr.length;
+  for (const c of all) { out.set(u8.subarray(c.src, c.src + c.bytes), o); o += c.bytes; }
+  return out.buffer;
+}
+async function tidyMp4(blob) {
+  try {
+    const fixed = remuxFragmentedMp4(await blob.arrayBuffer());
+    return fixed ? new Blob([fixed], { type: 'video/mp4' }) : blob;
+  } catch (e) { console.warn('MP4 tidy-up failed, keeping the original', e); return blob; }
+}
+
+$('bFixMp4').onclick = () => $('fFixMp4').click();
+$('fFixMp4').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  const dir = await exportDirReady();
+  setStatus('Merapikan ' + f.name + '…');
+  let fixed;
+  try { fixed = remuxFragmentedMp4(await f.arrayBuffer()); }
+  catch (err) { setStatus('File ini tidak bisa dirapikan: ' + err.message); return; }
+  if (!fixed) { setStatus(f.name + ' sudah berformat MP4 biasa; tidak perlu dirapikan.'); return; }
+  const name = f.name.replace(/\.mp4$/i, '') + '-rapi.mp4', blob = new Blob([fixed], { type: 'video/mp4' });
+  try { if (!dir) throw 0; await writeToDir(dir, name, blob); setStatus('Selesai: ' + name + ' disimpan ke folder ' + dir.name + '.'); }
+  catch { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setStatus('Selesai: ' + name + ' disimpan ke Unduhan.'); }
+};
+
 /* ---------- export folder (e.g. the Google Drive for desktop folder) ----------
    The folder handle is kept in IndexedDB so it is remembered between sessions. */
 const idb = (mode, fn) => new Promise((res, rej) => {
@@ -810,8 +979,9 @@ $('bExport').onclick = async () => {
   chunks = [];
   rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
   rec.onstop = async () => {
-    const blob = new Blob(chunks, { type: recMime || 'video/webm' });
+    let blob = new Blob(chunks, { type: recMime || 'video/webm' });
     const ext = recMime.includes('mp4') ? 'mp4' : 'webm';
+    if (ext === 'mp4') { setStatus('Merapikan file MP4…'); blob = await tidyMp4(blob); }
     const base = 'ongakunisme-' + (state.title || 'video').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const name = base + '.' + ext;
     let where = 'folder Unduhan';
