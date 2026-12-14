@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111214">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ongakunisme">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Ongakunisme Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;700&family=Josefin+Sans:wght@300&family=Noto+Sans+JP:wght@400&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#111214; --panel:#1a1b1f; --line:#2a2c32; --text:#e8e8ea; --muted:#9a9ca3; --accent:#e2b340; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  #app { display:flex; height:100vh; }
+  #panel { width:440px; min-width:440px; overflow-y:auto; background:var(--panel); border-right:1px solid var(--line); padding:16px 18px 40px; }
+  h1 { font-size:18px; margin:0 0 4px; letter-spacing:.3px; }
+  h1 span { color:var(--accent); }
+  .sub { color:var(--muted); font-size:12px; margin-bottom:14px; }
+  details { border:1px solid var(--line); border-radius:8px; margin-bottom:10px; background:#16171a; }
+  summary { cursor:pointer; padding:9px 12px; font-weight:600; user-select:none; }
+  details > div { padding:4px 12px 12px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
+  input[type=text], input[type=number], textarea, select { width:100%; background:#0e0f11; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 8px; font:inherit; }
+  textarea { resize:vertical; min-height:90px; }
+  input[type=file] { width:100%; color:var(--muted); font-size:12px; }
+  .row { display:flex; gap:8px; } .row > * { flex:1; }
+  .hint { font-size:11.5px; color:var(--muted); margin-top:4px; }
+  button { background:#2a2c33; color:var(--text); border:1px solid #3a3d45; border-radius:6px; padding:7px 12px; font:inherit; cursor:pointer; }
+  button:hover { background:#34373f; }
+  button.primary { background:var(--accent); color:#111; border-color:var(--accent); font-weight:700; }
+  button.primary:hover { filter:brightness(1.07); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  main { flex:1; display:flex; flex-direction:column; align-items:center; padding:14px; gap:10px; min-width:0; }
+  #stage { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; width:100%; }
+  canvas { height:100%; max-height:calc(100vh - 150px); aspect-ratio:9/16; background:#000; border-radius:6px; box-shadow:0 6px 30px #0008; }
+  #transport { display:flex; align-items:center; gap:10px; width:min(720px, 100%); }
+  #scrub { flex:1; accent-color:var(--accent); }
+  #time { font-variant-numeric:tabular-nums; color:var(--muted); min-width:110px; text-align:right; }
+  #status { min-height:20px; font-size:13px; color:var(--accent); text-align:center; }
+  #lyricList { max-height:260px; overflow-y:auto; border:1px solid var(--line); border-radius:6px; margin-top:8px; }
+  .lrow { display:flex; align-items:center; gap:6px; padding:4px 6px; border-bottom:1px solid #222; font-size:12.5px; }
+  .lrow.cur { background:#2b2715; }
+  .lrow.next { outline:1px dashed var(--accent); }
+  .lrow input { width:72px; flex:none; padding:3px 5px; font-size:12px; }
+  .lrow .txt { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; cursor:pointer; }
+  .lrow .txt small { color:var(--muted); }
+  .lrow button { padding:2px 6px; font-size:11px; }
+  #syncBox { display:none; margin-top:8px; padding:8px; border:1px solid var(--accent); border-radius:6px; font-size:12.5px; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  #bTogglePrev { display:none; }
+  #tapBtn { display:block; width:100%; margin-top:8px; padding:18px; font-size:18px; touch-action:manipulation; user-select:none; }
+  /* HP / layar sempit: pratinjau menempel di atas, pengaturan di bawahnya */
+  @media (max-width: 900px) {
+    #app { flex-direction:column; height:auto; }
+    main { order:-1; position:sticky; top:0; z-index:5; background:var(--bg); padding:8px 8px 6px; gap:6px; border-bottom:1px solid var(--line); }
+    #stage { flex:none; }
+    canvas { height:34vh; width:auto; max-height:none; }
+    body.hidePrev canvas { display:none; }
+    #transport { flex-wrap:wrap; gap:6px; justify-content:center; }
+    #scrub { order:-1; flex-basis:100%; }
+    #time { min-width:0; font-size:12px; }
+    #status { font-size:12px; }
+    #panel { width:auto; min-width:0; border-right:0; padding:12px 12px 80px; }
+    #bTogglePrev { display:inline-block; }
+    input[type=text], input[type=number], textarea, select { font-size:16px; } /* cegah zoom otomatis di HP */
+    button { padding:10px 12px; }
+    .lrow { padding:6px; } .lrow button { padding:8px 10px; font-size:13px; } .lrow input { width:80px; font-size:14px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <h1>Ongakunisme <span>Editor</span></h1>
+    <div class="sub">Klip di atas, makna lagu, lalu lirik romaji dan terjemahan Indonesia, sesuai template akun.</div>
+
+    <details open>
+      <summary>1. File</summary>
+      <div>
+        <label>Video klip anime (sumber gambar, dan suara kalau tidak ada file audio terpisah)</label>
+        <input type="file" id="fVideo" accept="video/*">
+        <label>Audio lagu terpisah (opsional)</label>
+        <input type="file" id="fAudio" accept="audio/*">
+        <div class="row">
+          <div><label>Mulai video dari detik ke-</label><input type="number" data-k="trimStart" step="0.1" min="0"></div>
+          <div><label>Mulai audio dari detik ke-</label><input type="number" data-k="audioOffset" step="0.1" min="0"></div>
+        </div>
+        <label><input type="checkbox" data-k="useSeparateAudio"> Pakai audio terpisah (suara video dimatikan)</label>
+        <label>Durasi video hasil (detik)</label>
+        <input type="number" data-k="duration" step="0.5" min="3" max="60">
+        <label><input type="checkbox" data-k="showCredit"> Tampilkan kredit video (kecil di bawah logo)</label>
+        <input type="text" data-k="credit" placeholder="Video : youtube.com/@namachannel">
+      </div>
+    </details>
+
+    <details open>
+      <summary>2. Makna lagu</summary>
+      <div>
+        <label>Judul lagu (ditampilkan tebal dalam kutip di awal paragraf)</label>
+        <input type="text" data-k="title" placeholder="Honey">
+        <div class="row">
+          <div><label>Penyanyi</label><input type="text" data-k="artist" placeholder="LiSA"></div>
+          <div><label>Anime</label><input type="text" data-k="anime" placeholder="Demon Slayer"></div>
+        </div>
+        <div id="aiBox">
+          <label>Catatan untuk AI (opsional)</label>
+          <input type="text" id="aiNote" placeholder="mis. fokus ke perpisahan, nada lebih hangat">
+          <div class="btns">
+            <button class="primary" id="bAI">✨ Buat makna &amp; caption dengan AI</button>
+          </div>
+          <div class="hint" id="aiHint">Perlu API key Anthropic milik Anda (isi di bagian "Pengaturan AI" di bawah). Kira-kira Rp 500–1.500 per lagu.</div>
+        </div>
+        <label>Teks makna</label>
+        <textarea data-k="meaning" rows="6" placeholder="mengingatkan tentang seseorang yang ..."></textarea>
+        <label>Caption TikTok/IG</label>
+        <textarea data-k="caption" rows="6" placeholder="Caption unggahan, dibuat AI atau ditulis sendiri"></textarea>
+        <div class="btns"><button id="bCopyCaption">Salin caption</button></div>
+        <div class="row">
+          <div><label>Tampil dari detik</label><input type="number" data-k="meaningStart" step="0.1" min="0"></div>
+          <div><label>Sampai detik</label><input type="number" data-k="meaningEnd" step="0.1" min="0"></div>
+        </div>
+        <div class="hint">Selama makna tampil, lirik disembunyikan.</div>
+      </div>
+    </details>
+
+    <details open>
+      <summary>3. Lirik</summary>
+      <div>
+        <label>Satu baris lirik per baris teks</label>
+        <textarea data-k="lyricsRaw" rows="8" placeholder="Baris romaji pertama | Terjemahan baris pertama&#10;Baris romaji kedua | Terjemahan baris kedua&#10;-&#10;Baris romaji ketiga | Terjemahan baris ketiga"></textarea>
+        <div class="hint">
+          Format: <b>romaji | indonesia</b>, atau <b>kanji | romaji | indonesia</b> kalau ingin tulisan Jepang ikut tampil.
+          Baris berisi <b>-</b> saja berarti jeda tanpa lirik. Bisa juga diawali waktu, misalnya <b>[0:17.5]</b>.
+        </div>
+        <div class="btns">
+          <button class="primary" id="bLoadPair">Buka file romaji + terjemahan (.txt)</button>
+          <button id="bLoadRomaji">Buka file romaji (.txt)</button>
+          <button id="bLoadIndo">Buka file terjemahan (.txt)</button>
+          <input type="file" id="fLyrics" accept=".txt,text/plain" hidden>
+        </div>
+        <div class="hint"><b>Romaji + terjemahan:</b> satu file, romaji di atas dan terjemahannya tepat di bawahnya, lalu pasangan berikutnya (boleh dipisah baris kosong). Baris <b>-</b> saja = jeda.<br>
+        <b>File terpisah:</b> satu baris di file = satu baris lirik; baris kosong diabaikan. Romaji dan terjemahan dipasangkan menurut urutan baris, jadi jumlah barisnya sebaiknya sama. File yang sudah berformat <b>romaji | indonesia</b> bisa dibuka lewat tombol mana saja.</div>
+        <div class="btns">
+          <button class="primary" id="bAutoSync" title="Membaca suara lagu dan mengusulkan waktu mulai tiap baris, mulai dari saat makna hilang. Hasilnya perlu diperiksa.">⚡ Sinkron otomatis</button>
+          <button id="bSync">Sinkron dengan ketukan (SPASI)</button>
+          <button id="bClearTimes">Hapus semua waktu</button>
+        </div>
+        <div id="syncBox"></div>
+        <div id="lyricList"></div>
+      </div>
+    </details>
+
+    <details>
+      <summary>4. Tata letak dan huruf</summary>
+      <div>
+        <div class="hint">Ukuran kanvas 1080×1920, angka di bawah dalam piksel kanvas. Bawaan diambil dari Template Ongakunisme.prproj.</div>
+        <div class="row">
+          <div><label>Titik tengah klip (Y)</label><input type="number" data-k="clipCenterY" step="5"></div>
+          <div><label>Skala klip (%)</label><input type="number" data-k="clipScale" step="1" min="10"></div>
+        </div>
+        <div class="row">
+          <div><label>Geser klip (X)</label><input type="number" data-k="panX" step="5"></div>
+          <div><label>Fade tepi klip (px)</label><input type="number" data-k="clipFade" step="10" min="0"></div>
+        </div>
+        <div class="row">
+          <div><label>Jarak romaji–terjemahan</label><input type="number" data-k="indoGap" step="2"></div>
+          <div></div>
+        </div>
+        <div class="row">
+          <div><label>Posisi makna (Y)</label><input type="number" data-k="meaningY" step="5"></div>
+          <div><label>Ukuran huruf makna</label><input type="number" data-k="meaningSize" step="1"></div>
+        </div>
+        <div class="row">
+          <div><label>Posisi lirik (Y)</label><input type="number" data-k="lyricY" step="5"></div>
+          <div><label>Ukuran romaji</label><input type="number" data-k="romajiSize" step="1"></div>
+        </div>
+        <div class="row">
+          <div><label>Ukuran terjemahan</label><input type="number" data-k="indoSize" step="1"></div>
+          <div><label>Ukuran kanji</label><input type="number" data-k="kanjiSize" step="1"></div>
+        </div>
+        <div class="row">
+          <div><label>Posisi logo (Y)</label><input type="number" data-k="logoY" step="5"></div>
+          <div><label>Skala logo (%)</label><input type="number" data-k="logoScale" step="1"></div>
+        </div>
+        <div class="row">
+          <div><label>Posisi kredit (Y)</label><input type="number" data-k="creditY" step="5"></div>
+          <div><label>Ukuran kredit</label><input type="number" data-k="creditSize" step="1"></div>
+        </div>
+        <label><input type="checkbox" data-k="fades"> Efek fade halus antar lirik (template asli: tanpa fade)</label>
+        <div class="btns"><button id="bResetLayout">Kembalikan tata letak bawaan</button></div>
+      </div>
+    </details>
+
+    <details>
+      <summary>Pengaturan AI</summary>
+      <div>
+        <label>API key Anthropic</label>
+        <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off">
+        <div class="hint">Disimpan hanya di komputer ini (tidak ikut file proyek). Buat key di platform.claude.com → API Keys. Siapa pun yang memakai komputer ini bisa memakainya, jadi jangan bagikan file atau komputer ini sembarangan.</div>
+        <div class="btns"><button id="bSaveKey">Simpan key</button><button id="bClearKey">Hapus key</button></div>
+      </div>
+    </details>
+
+    <details>
+      <summary>Proyek</summary>
+      <div>
+        <div class="hint">Teks dan pengaturan otomatis tersimpan di browser ini. File video dan audio harus dipilih ulang setiap kali halaman dibuka.</div>
+        <div class="btns">
+          <button id="bSaveProj">Simpan proyek (.json)</button>
+          <button id="bLoadProj">Buka proyek</button>
+          <button id="bNewProj">Proyek baru</button>
+          <input type="file" id="fProj" accept=".json,application/json" hidden>
+        </div>
+      </div>
+    </details>
+  </aside>
+
+  <main>
+    <div id="stage"><canvas id="cv" width="1080" height="1920"></canvas></div>
+    <div id="transport">
+      <button id="bPlay">▶ Putar</button>
+      <input type="range" id="scrub" min="0" max="60" step="0.01" value="0">
+      <span id="time">0:00.0 / 1:00.0</span>
+      <button class="primary" id="bExport">Ekspor video</button>
+      <button id="bTogglePrev">Sembunyikan pratinjau</button>
+      <button id="bExportDir" title="Hasil ekspor (video + caption) langsung disimpan ke folder ini, misalnya folder Google Drive">📁 Folder ekspor</button>
+    </div>
+    <div id="status"></div>
+  </main>
+</div>
+
+<video id="vid" playsinline preload="auto" hidden></video>
+<audio id="aud" preload="auto" hidden></audio>
+
+<script>
+const $ = id => document.getElementById(id);
+const W = 1080, H = 1920;
+const LOGO = new Image();
+LOGO.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAAQACAYAAAB/HSuDAAAACXBIWXMAAAsTAAALEwEAmpwYAAAJu2lUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPD94cGFja2V0IGJlZ2luPSLvu78iIGlkPSJXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQiPz4gPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0iQWRvYmUgWE1QIENvcmUgNS42LWMxNDUgNzkuMTYzNDk5LCAyMDE4LzA4LzEzLTE2OjQwOjIyICAgICAgICAiPiA8cmRmOlJERiB4bWxuczpyZGY9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMiPiA8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIiB4bWxuczp4bXA9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC8iIHhtbG5zOnBob3Rvc2hvcD0iaHR0cDovL25zLmFkb2JlLmNvbS9waG90b3Nob3AvMS4wLyIgeG1sbnM6eG1wTU09Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8iIHhtbG5zOnN0RXZ0PSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvc1R5cGUvUmVzb3VyY2VFdmVudCMiIHhtbG5zOnN0UmVmPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvc1R5cGUvUmVzb3VyY2VSZWYjIiB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iIHhtbG5zOnRpZmY9Imh0dHA6Ly9ucy5hZG9iZS5jb20vdGlmZi8xLjAvIiB4bWxuczpleGlmPSJodHRwOi8vbnMuYWRvYmUuY29tL2V4aWYvMS4wLyIgeG1wOk1vZGlmeURhdGU9IjIwMjUtMTEtMjhUMjA6MTA6MDUrMDc6MDAiIHhtcDpDcmVhdGVEYXRlPSIyMDI1LTExLTI4VDEyOjU1OjM0IiB4bXA6TWV0YWRhdGFEYXRlPSIyMDI1LTExLTI4VDIwOjEwOjA1KzA3OjAwIiBwaG90b3Nob3A6RGF0ZUNyZWF0ZWQ9IjIwMjUtMTEtMjhUMTI6NTU6MzQiIHBob3Rvc2hvcDpDb2xvck1vZGU9IjMiIHBob3Rvc2hvcDpJQ0NQcm9maWxlPSIiIHhtcE1NOkRvY3VtZW50SUQ9ImFkb2JlOmRvY2lkOnBob3Rvc2hvcDplNzcyOWNhOS1iNzBlLWJlNDYtODYyZS0wM2Y2YTBkMWQ5OWMiIHhtcE1NOkluc3RhbmNlSUQ9InhtcC5paWQ6NjRmNWUwMzctNGI2Zi04ODRlLWEwMTYtMTIyMTM0ODcwMzVjIiB4bXBNTTpPcmlnaW5hbERvY3VtZW50SUQ9IjZGNEQ4QzY2MzA5MUIyMURCMkJDQjgxNDYyRTVFMjlEIiBkYzpmb3JtYXQ9ImltYWdlL3BuZyIgdGlmZjpJbWFnZVdpZHRoPSIxMDI0IiB0aWZmOkltYWdlTGVuZ3RoPSIxMDI0IiB0aWZmOlBob3RvbWV0cmljSW50ZXJwcmV0YXRpb249IjIiIHRpZmY6U2FtcGxlc1BlclBpeGVsPSIzIiB0aWZmOlhSZXNvbHV0aW9uPSIxLzEiIHRpZmY6WVJlc29sdXRpb249IjEvMSIgdGlmZjpSZXNvbHV0aW9uVW5pdD0iMSIgdGlmZjpNYWtlPSJJZGVvZ3JhbSBBSSIgZXhpZjpFeGlmVmVyc2lvbj0iMDIzMSIgZXhpZjpDb2xvclNwYWNlPSI2NTUzNSIgZXhpZjpQaXhlbFhEaW1lbnNpb249IjEwMjQiIGV4aWY6UGl4ZWxZRGltZW5zaW9uPSIxMDI0IiBleGlmOkRhdGVUaW1lT3JpZ2luYWw9IjIwMjU6MTE6MjggMTI6NTU6MzQiPiA8eG1wTU06SGlzdG9yeT4gPHJkZjpTZXE+IDxyZGY6bGkgc3RFdnQ6YWN0aW9uPSJzYXZlZCIgc3RFdnQ6aW5zdGFuY2VJRD0ieG1wLmlpZDpkYWM5YWI5NC04NGYxLWEzNGEtYTAzZC00YjM1OWU3ZTZlNDAiIHN0RXZ0OndoZW49IjIwMjUtMTEtMjhUMjA6MTA6MDUrMDc6MDAiIHN0RXZ0OnNvZnR3YXJlQWdlbnQ9IkFkb2JlIFBob3Rvc2hvcCBDQyAyMDE5IChXaW5kb3dzKSIgc3RFdnQ6Y2hhbmdlZD0iLyIvPiA8cmRmOmxpIHN0RXZ0OmFjdGlvbj0iY29udmVydGVkIiBzdEV2dDpwYXJhbWV0ZXJzPSJmcm9tIGltYWdlL2pwZWcgdG8gaW1hZ2UvcG5nIi8+IDxyZGY6bGkgc3RFdnQ6YWN0aW9uPSJkZXJpdmVkIiBzdEV2dDpwYXJhbWV0ZXJzPSJjb252ZXJ0ZWQgZnJvbSBpbWFnZS9qcGVnIHRvIGltYWdlL3BuZyIvPiA8cmRmOmxpIHN0RXZ0OmFjdGlvbj0ic2F2ZWQiIHN0RXZ0Omluc3RhbmNlSUQ9InhtcC5paWQ6NjRmNWUwMzctNGI2Zi04ODRlLWEwMTYtMTIyMTM0ODcwMzVjIiBzdEV2dDp3aGVuPSIyMDI1LTExLTI4VDIwOjEwOjA1KzA3OjAwIiBzdEV2dDpzb2Z0d2FyZUFnZW50PSJBZG9iZSBQaG90b3Nob3AgQ0MgMjAxOSAoV2luZG93cykiIHN0RXZ0OmNoYW5nZWQ9Ii8iLz4gPC9yZGY6U2VxPiA8L3htcE1NOkhpc3Rvcnk+IDx4bXBNTTpEZXJpdmVkRnJvbSBzdFJlZjppbnN0YW5jZUlEPSJ4bXAuaWlkOmRhYzlhYjk0LTg0ZjEtYTM0YS1hMDNkLTRiMzU5ZTdlNmU0MCIgc3RSZWY6ZG9jdW1lbnRJRD0iNkY0RDhDNjYzMDkxQjIxREIyQkNCODE0NjJFNUUyOUQiIHN0UmVmOm9yaWdpbmFsRG9jdW1lbnRJRD0iNkY0RDhDNjYzMDkxQjIxREIyQkNCODE0NjJFNUUyOUQiLz4gPHRpZmY6Qml0c1BlclNhbXBsZT4gPHJkZjpTZXE+IDxyZGY6bGk+ODwvcmRmOmxpPiA8cmRmOmxpPjg8L3JkZjpsaT4gPHJkZjpsaT44PC9yZGY6bGk+IDwvcmRmOlNlcT4gPC90aWZmOkJpdHNQZXJTYW1wbGU+IDwvcmRmOkRlc2NyaXB0aW9uPiA8L3JkZjpSREY+IDwveDp4bXBtZXRhPiA8P3hwYWNrZXQgZW5kPSJyIj8+HYDsrQAAHr9JREFUeNrt3VtuG0cQQFF2dmHtf23yMjpAgARGIIkzZD+qqs8B5iuSSM70POrKjv/qvT9sNpvNZrPZbDabzWaz1d7+egAAAADlCQAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAIAAYBcAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAA2AUAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAz3+/dv25ytX9zeep3Wms1ms9lsNpst2QYCAOTX/9hmfg8AACAAABsH/1E/RwwAAAAEAAg4/Gf6uQAAgAAA3BzQe4HXAAAABADgh8G88usBAAACABj+D3tdAABAAABEAAAAQAAAA7gIAAAACABg+AcAABAAgO+JEQAAIAAAhwzcIgAAAAgAAAAAgAAA3OE37QAAgAAAbCVOAACAAAAAAAAIAAAAAIAAAAAAAAgAcAp/xx4AABAAAAAAAAEAAAAAEAAAALjr8/PzytZ/2H78XgAEANip39gAwP3y2tcBIABAuGF/RCyoqlkynOTF33g+smzw5r3zle8DQACAbQN/9tcB9l1D3vkayHwO7Px+AAQAuPzQfurrj+C3/7iOGHZg17kEgAAAl4buHvA9Gc7hnIHFsIPzwHkBIABAsiH7tPf4J4EBQ49hB+cBAAIAGKqDvGdDOgDZ7oEACABw3ENE5PcvLODa4jqF8wAAAQBCPJT0Qp9lxLA+cmA3/AMQ/d4HgACAh4ajtQHfb/gHAAAEAAz/CYb9NvjnAQAAAgAY/oPuj/a49tv8q18HAAAIAGD4D679sAHArnsTAAIAGP49PAHgPgOAAIDhH/sGAAAQADDgAgCh+ZMFAAIAGP4BwLAOgACA4R8AyB4BBAUAAQAM/wBQnOEfQAAAACDB8N7e/H4ABAD4j9/+22cAxA8Bhn8AAQAMsgBwSARoF7/G8A8gAAADiScADPfx8fFsaz9sT78fAAEAAywAAAACAPANEQUAABAAMLgCAAAgAEAVfdLP/Gf7/Pz8d3sM2PrF7e3XembQ53n18434nLd/7qJ90gdtQ49NsfP9q+1lLx7Tx6bt9noZuC9mrtUl50Z0m6/HUe4/s97Xtuvv6vvjpvv/qPugex8CAAZWtgwWr/z3x8DvGzbcBNhvs/bNu18zaxiNsF8rn5+rjvms68GstTDzvcx67ZXX1JHD+MsDzOLrUcTr2uo1/u4ay3Z/zPoskPX5BwEASBxV+oSvH3nzingjnDVwrT5OGR7KTn8Y6gvXZQ+yzt5Z87uuO1e/PvO1sQd9T33Ra/Qka3z0AL97X0W9/q+4NwkBCAAcP6gS55g8+81g1fWz62bfN++zfsj+r35+zlorPdj53gO+9s4/pbBzEKx2LRgdcEZ+78xIEeFPnkW59u9Ye0IAAgAQ4mbaN9ycKzz03d23PdhxPvUBLNv5mfn99mL7vXvv5c79Xvj8u/sa/ZD9HmHtCQEIAECYh5Fe+PX6xn3aD19X1YbklZ+rJ92PvcDa6BvfR+XBtNJnG3mO77wfnhDkq59XIADgYuV4pBlSu3U79XP0w9aygcmxqPL3lnvBn9MPWDNZXr8f9Nl78LXn2RoBAN7QLmyc8/DlxmodnPYwb1347D4Ljkm+z+j8QACAFwf/0V/rJpD3c7uZWgfeP84Jn2HWe3Sux18f3X5AAICzB/9sIQBOfZjwvqHOGndesGOdWHcgAFDwYtqC/RzirDE3fmvB+8X5AM4X7x0BAIpowX8ebp5Yc+DcAOvFfkAAgKDDugiQ/8bnpmktuObhfADnCSAA4EE41YO2Gxh42DT849yAM9ec8wcBAHATd7M8cnjs3hvgeun+DwgAuDl7CAAqP6S6FmE4gnPPDec7AgCAm+SRQ2Q/8P0Y/sF1EkAAAMCDsuEfjjtP2oXN+Wa9zb42j1hzIADg4grW3JKHlhEP2o/BD9/WpGEERp0Xd65JBjj3/7tr6pX/7lkIAQA8FKceICM+MPUNnz/r4Dt7kK/8QG34J9u10fBQ77rdgryPk9aOazgCAHDkw9OpDwJXP2PGfdGS/eydg4zhn7vXRqiwxr6710d6Bpj1101cyxEAgCMfPk6+2bVF3wPWTf6hTAhgxxrzDBDzeuzcRwCAAfwdqNg3QA8Abvz2A+AZwPUbEAAAN/7jPr+HJ6wVx8rxFQFmr5eW+NyIuCacrwgA4KJI8DXit0Lz9++zDddVx4od1ySsdUAAANz4w3z+bPvy1eFeGHCuwY71Xe1645oACADwxc2+0utApMHfeeRBH8c7+3XsxADZvI9Q718ERwAA8OB/1OCPYdAxI1IQgKtr5p11Zr0hAECgC3Skn++BE4O/QRKsd9c84t4fr27uGwgAUCQCeFjDuYPzC2oOdwACAGA4wvrG8A8HrH0hwD0NBABIeCMffQN3I8GDEoDrInjuRgCA4jdwDwFUfsC0vgFDzPfXR9dIQACAQ4asqDd+xRfDv+MAIgA4Z0AAgCfDfL/xtWDoxPEAA43zExAAIOEN/KsY4N9otR53PQRaa1gTIAJw7vOoz4YAAIAHWccGDG7OTzD8IwAALvxVHgA9RGJ9wM/3Ovc78AyIAIALFKQf0PoB5/9XG9YJVAgBzk2cBwgAAAa0S19f9Z/9uzLoiwEGDZh5jQGDPwgAbL5oUWufdvvtpaG++v9csiVcy4AYANY3AoBdAPBWCDjtX5Vom773tLUFPB+WXFNYvd5mbCAAcOxwgH0J1IwAogYrBjRrGEAAAA5+KCTePnVc8g4cBiCyxADcp1z3QADA4GUfOpYgAvgMuIeCaxgCAAB4kLLPQAQAEADAjde+sy8xiH6xvlrgfd8CvA9rBnD/AwEAwxf2mX3qAarMumqH7T//FCaj11K3Zkhw35+5Rq19BAAASg3x/nnEeg+J/x/aDHGMGKRGrSPrkB3r9+610zUUAQAPxfYV9m25CNCtM2sCXlgrrw5E1iMrQ8DVoHVnLQsBCAB4KLaPsI9DPviMfnC3zgw3cHWQ6o91f43APcS1+JU16nqPAIALMfYNRzyUO6dFALBuAQQAPBRjn9jfPrd9bpjC8A/ufc4dBABcjO0L7HcY9WBovYP7BoAAgBupfXD8/ncMqHKe++0QQO3nLdd5BABckH12HAuf1X4HwHUYBABckH1moh4Ta8Aac93hNN35i+MIAgCcdkF284l9bFqB17AGnf+A8xbHEwQAjh++fD7uHKvm+FPs4dMaZNZaaNYfrsMgAICLshvNyTFgRkiwJl0THHs453xxvtq31gMCAC7KPov9ECAGXNkcE5/DtSHWPrTPrfsV79UvMnwuxwABAN4Ytrx/Nwo3Qfsy4udtiT+ba5O17b1ap9a5Y40AAAbpA9+vGyMt8Ws2+z7VtaoN/NytyNqrEGNaoXM30j28JV9fma7VzZpEAAAXwArvr23+/soPM86vGENghXW4+/20RPu9yrU10vtpB6y9rOe19b7+fTT7HgEADNoZB38PqkTcx1+dKy3hWmoFz4vVx93Qes7xv7o+Kv5pmCjrzPuwJkEAoFQIaIe99oob5+zP1h7+510Zzq1VP2/XHx+O9seWd58XO/7py53XpmjXoQjHf/d9YvWfRFrxelGuM1HWe7b7/+pnPYM/AgC8cCNvCX9+lJtKtBtdxH3en2zOq9eO3Z312SZ9xmiDya7zYuVxj3Btcvzj7YsZ/6rKzvt4C7hvI4SRTPf/Gesn478ehAAAj8fHx0fErQ3eHoW2iJ/z9vvZOPCP/vpM5+qKc6bNXA/Jzo0h+yHJcZ9+7E89/iv3xeRrUJj7eJF1FmWtR1tnK58zp69FEAAA7g/+UX4OAAAIAAABB/+vfi4AAAgAAEGG/9k/XwgAAEAAACg8/O96LQAAEAAANg7kIgAAAAIAgEEcAAAEAADDPwAACAAAhn8AABAAAAAAQAAAOILf/gMAIAAAAAAAAgBAdn77DwCAAAAAAAAIAADZ+e0/AAACgF0AAAAAAgAAsTW7AAAAAQAAAAAQAAAAAEAAAAAAAAQAgCT8CwAAACAAAAfwP8kDAAABACA1cQMAAAEAAAAAEAAAAABAAAAgPH/8HwAAAQAAAAAQAAAAAEAAACio+TwAAAgAAAAAgAAAQCh++w8AgAAAYHAGAAABACA7EQMAAAEAoPgAbfgHAEAAADBIAwCAAACQnWgBAIAAAFB8oDb8AwAgAAAUH6wN/wAACAAAxQdswz8AAAIAQOFBuxn+AQAQAABqD90GfwAABACAwgO43/oDACAAABQexg3+AAAIAABBQkBL8nMBAEAAANg4tDdDPwAAAgCp9d5ttnDbr1+/Zm/t5jb9PTnuNpvNZrOds4EAAAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAAAoBdAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAIAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAAAAgAAAAAgAAAAAAACAAAAACAAAAAAAAIAAAAAIAAAAAAAAgAAAAAgAAAAAIAAAAAAAAgAAAAAQDp/A0actdLZwwPfAAAAAElFTkSuQmCC';
+LOGO.onload = () => redraw();
+const cv = $('cv'), ctx = cv.getContext('2d');
+const vid = $('vid'), aud = $('aud');
+
+// Values taken from "Template Ongakunisme.prproj" (sequence 1080x1920)
+const LAYOUT = { clipCenterY: 464, clipScale: 130, panX: 0,
+  clipFade: 110, meaningY: 935, meaningSize: 48,
+  lyricY: 1024, romajiSize: 38, indoSize: 30, indoGap: 67, kanjiSize: 44,
+  logoY: 1714, logoScale: 40, creditY: 1785, creditSize: 25, fades: false };
+const DEFAULTS = Object.assign({ title: '', artist: '', anime: '', caption: '', meaning: '', credit: '', showCredit: false, layoutVersion: 2, meaningStart: 0, meaningEnd: 15, trimStart: 0,
+  audioOffset: 0, useSeparateAudio: false, duration: 60, lyricsRaw: '', times: [] }, LAYOUT);
+
+const LAYOUT_VERSION = 2; // bump when LAYOUT defaults change so old saved positions are replaced
+let state = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('ongaku-project') || '{}'));
+if (state.layoutVersion !== LAYOUT_VERSION) { Object.assign(state, LAYOUT, { layoutVersion: LAYOUT_VERSION }); }
+let lines = [];
+let playing = false, exporting = false, clockT = 0, clockRef = 0;
+let syncIdx = -1;
+
+/* ---------- persistence and inputs ---------- */
+const MAX_DURATION = 60; // video Ongakunisme selalu maksimal 1 menit
+function save() { if (state.duration > MAX_DURATION) state.duration = MAX_DURATION; localStorage.setItem('ongaku-project', JSON.stringify(state)); }
+function bindInputs() {
+  document.querySelectorAll('[data-k]').forEach(el => {
+    const k = el.dataset.k;
+    if (el.type === 'checkbox') el.checked = !!state[k]; else el.value = state[k];
+    el.oninput = () => {
+      state[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? (parseFloat(el.value) || 0) : el.value;
+      if (k === 'lyricsRaw') parseLyrics();
+      if (k === 'useSeparateAudio') updateGains();
+      if (k === 'duration') {
+        if (state.duration > MAX_DURATION) { state.duration = MAX_DURATION; el.value = MAX_DURATION; setStatus('Durasi video maksimal 60 detik.'); }
+        $('scrub').max = state.duration;
+      }
+      save(); redraw();
+    };
+  });
+  $('scrub').max = state.duration;
+}
+
+/* ---------- lyrics ---------- */
+function parseLyrics() {
+  const raw = state.lyricsRaw.split('\n').map(s => s.trim()).filter(Boolean);
+  lines = raw.map((l, i) => {
+    let t = null;
+    const m = l.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*/);
+    if (m) { t = (+m[1]) * 60 + (+m[2]); l = l.slice(m[0].length); }
+    const parts = l.split('|').map(s => s.trim());
+    let kanji = '', romaji = '', indo = '';
+    if (parts.length >= 3) [kanji, romaji, indo] = parts;
+    else if (parts.length === 2) [romaji, indo] = parts;
+    else romaji = parts[0];
+    if (t !== null) state.times[i] = t;
+    return { kanji, romaji, indo, gap: l === '-' };
+  });
+  state.times.length = lines.length;
+  renderLyricList();
+}
+function fmt(t) {
+  if (t == null || isNaN(t)) return '';
+  const m = Math.floor(t / 60), s = t - m * 60;
+  return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
+}
+function parseTime(s) {
+  s = String(s).trim(); if (!s) return null;
+  if (s.includes(':')) { const [m, sec] = s.split(':'); return (+m) * 60 + (+sec); }
+  return +s;
+}
+function renderLyricList() {
+  const box = $('lyricList'); box.innerHTML = '';
+  lines.forEach((ln, i) => {
+    const row = document.createElement('div'); row.className = 'lrow'; row.dataset.i = i;
+    const inp = document.createElement('input'); inp.value = fmt(state.times[i]); inp.placeholder = '—';
+    inp.onchange = () => { const v = parseTime(inp.value); state.times[i] = (v == null || isNaN(v)) ? null : v; save(); redraw(); };
+    const txt = document.createElement('div'); txt.className = 'txt';
+    txt.innerHTML = ln.gap ? '<small>(jeda)</small>' : esc(ln.romaji) + (ln.indo ? ' <small>· ' + esc(ln.indo) + '</small>' : '');
+    txt.title = 'Klik untuk lompat ke baris ini';
+    txt.onclick = () => { if (state.times[i] != null) seek(state.times[i]); };
+    const set = document.createElement('button'); set.textContent = '⏱'; set.title = 'Isi dengan posisi sekarang';
+    set.onclick = () => { state.times[i] = round2(getT()); inp.value = fmt(state.times[i]); save(); redraw(); };
+    row.append(inp, txt, set); box.append(row);
+  });
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const round2 = x => Math.round(x * 100) / 100;
+
+function currentLyric(t) {
+  let idx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const s = state.times[i];
+    if (s != null && s <= t && (idx < 0 || s >= state.times[idx])) idx = i;
+  }
+  if (idx < 0) return null;
+  let end = state.duration;
+  for (let i = 0; i < lines.length; i++) {
+    const s = state.times[i];
+    if (s != null && s > state.times[idx] && s < end) end = s;
+  }
+  return { idx, start: state.times[idx], end };
+}
+
+/* ---------- media and audio graph ---------- */
+let actx, dest, vidGain, audGain;
+function ensureAudio() {
+  if (actx) return;
+  actx = new AudioContext();
+  dest = actx.createMediaStreamDestination();
+  vidGain = actx.createGain(); audGain = actx.createGain();
+  actx.createMediaElementSource(vid).connect(vidGain);
+  actx.createMediaElementSource(aud).connect(audGain);
+  [vidGain, audGain].forEach(g => { g.connect(actx.destination); g.connect(dest); });
+  updateGains();
+}
+const sepAudio = () => state.useSeparateAudio && !!aud.src;
+function updateGains() {
+  if (!actx) return;
+  vidGain.gain.value = sepAudio() ? 0 : 1;
+  audGain.gain.value = sepAudio() ? 1 : 0;
+}
+function master() { return vid.src ? vid : aud.src ? aud : null; }
+function getT() {
+  const m = master();
+  if (m === vid) return vid.currentTime - state.trimStart;
+  if (m === aud) return aud.currentTime - state.audioOffset;
+  return playing ? clockT + (performance.now() - clockRef) / 1000 : clockT;
+}
+function seek(t) {
+  t = Math.max(0, Math.min(state.duration, t));
+  clockT = t; clockRef = performance.now();
+  if (vid.src) vid.currentTime = state.trimStart + t;
+  if (aud.src) aud.currentTime = state.audioOffset + t;
+  redraw();
+}
+async function play() {
+  ensureAudio(); await actx.resume(); updateGains();
+  if (getT() >= state.duration - 0.05) seek(0);
+  const t = getT(); clockT = t; clockRef = performance.now();
+  if (aud.src) aud.currentTime = state.audioOffset + t;
+  const ps = [];
+  if (vid.src) ps.push(vid.play());
+  if (aud.src && (sepAudio() || !vid.src)) ps.push(aud.play());
+  await Promise.all(ps).catch(e => setStatus('Gagal memutar: ' + e.message));
+  playing = true; $('bPlay').textContent = '❚❚ Jeda';
+}
+function pause() {
+  clockT = getT(); playing = false;
+  vid.pause(); aud.pause();
+  $('bPlay').textContent = '▶ Putar';
+}
+function waitSeeked(el) {
+  return new Promise(r => { if (!el.src || !el.seeking) return r(); el.addEventListener('seeked', r, { once: true }); });
+}
+
+let vidFile = null, audFile = null;
+$('fVideo').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  vidFile = f;
+  vid.src = URL.createObjectURL(f);
+  vid.onloadedmetadata = () => {
+    setStatus('Video dimuat: ' + f.name + ' (' + fmt(vid.duration) + ')');
+    seek(getT());
+  };
+  vid.onseeked = redraw;
+};
+$('fAudio').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  audFile = f;
+  aud.src = URL.createObjectURL(f);
+  state.useSeparateAudio = true; document.querySelector('[data-k=useSeparateAudio]').checked = true;
+  updateGains(); save();
+  setStatus('Audio dimuat: ' + f.name);
+};
+
+/* ---------- drawing ---------- */
+const FONT_MEAN = 'Montserrat, "Segoe UI", sans-serif';
+const FONT_LYR = '"Josefin Sans", "Segoe UI", sans-serif';
+const FONT_JP = '"Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif';
+
+function tokenize(text, font) {
+  const out = [];
+  text.split('\n').forEach((para, pi) => {
+    if (pi > 0) out.push({ t: '\n' });
+    para.split(/(\s+)/).forEach(w => { if (w) out.push({ t: w, font }); });
+  });
+  return out;
+}
+function wrapRuns(runs, maxW) {
+  const res = [[]]; let w = 0;
+  for (const r of runs) {
+    if (r.t === '\n') { res.push([]); w = 0; continue; }
+    const isSpace = !r.t.trim();
+    if (isSpace && w === 0) continue;
+    ctx.font = r.font; const rw = ctx.measureText(r.t).width;
+    if (!isSpace && w + rw > maxW && res[res.length - 1].length) { res.push([]); w = 0; }
+    res[res.length - 1].push(Object.assign({}, r, { w: rw })); w += rw;
+  }
+  res.forEach(l => { while (l.length && !l[l.length - 1].t.trim()) l.pop(); });
+  return res;
+}
+function drawCentered(text, font, size, y, maxW, color, lhf = 1.35) {
+  const ls = wrapRuns(tokenize(text, font), maxW);
+  const lh = size * lhf;
+  ctx.fillStyle = color; ctx.textBaseline = 'alphabetic';
+  ls.forEach((l, i) => {
+    const total = l.reduce((a, r) => a + r.w, 0);
+    let x = (W - total) / 2;
+    l.forEach(r => { ctx.font = r.font; ctx.fillText(r.t, x, y + i * lh); x += r.w; });
+  });
+  return ls.length * lh;
+}
+function fade(t, s, e, f = 0.35) {
+  if (t < s || t >= e) return 0;
+  if (!state.fades) return 1;
+  return Math.max(0, Math.min(1, (t - s) / f, (e - t) / f));
+}
+
+function draw(t) {
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+
+  // clip area
+  // clip: fitted to the 1080 frame width, then scaled (Premiere: Scale 130%, Position Y 464)
+  const vr = (vid.videoWidth && vid.videoHeight) ? vid.videoWidth / vid.videoHeight : 16 / 9;
+  const dw = W * state.clipScale / 100, dh = dw / vr;
+  const dx = (W - dw) / 2 + state.panX, dy = state.clipCenterY - dh / 2;
+  if (vid.src && vid.readyState >= 2 && vid.videoWidth) {
+    ctx.drawImage(vid, dx, dy, dw, dh);
+    // feathered black mattes on the clip's top and bottom edges (Premiere: two Color Mattes, mask feather 174)
+    const f = state.clipFade;
+    if (f > 0) {
+      let g = ctx.createLinearGradient(0, dy + dh - f, 0, dy + dh);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000');
+      ctx.fillStyle = g; ctx.fillRect(0, dy + dh - f, W, f);
+      g = ctx.createLinearGradient(0, dy, 0, dy + f);
+      g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, dy, W, f);
+    }
+  } else {
+    ctx.strokeStyle = '#333'; ctx.setLineDash([14, 10]); ctx.lineWidth = 3;
+    ctx.strokeRect(Math.max(10, dx), dy, Math.min(W - 20, dw), dh); ctx.setLineDash([]);
+    ctx.fillStyle = '#555'; ctx.font = '36px ' + FONT_MEAN; ctx.textAlign = 'center';
+    ctx.fillText('Pilih video klip anime', W / 2, state.clipCenterY); ctx.textAlign = 'left';
+  }
+
+  // meaning paragraph
+  const ma = fade(t, state.meaningStart, state.meaningEnd);
+  if (ma > 0 && (state.meaning.trim() || state.title.trim())) {
+    ctx.globalAlpha = ma;
+    const size = state.meaningSize, x0 = 121, maxW = 883;
+    const reg = `300 ${size}px ${FONT_MEAN}`, bold = `700 ${size}px ${FONT_MEAN}`;
+    const runs = [];
+    if (state.title.trim()) { runs.push({ t: '‘' + state.title.trim() + '’', font: bold }); runs.push({ t: ' ', font: reg }); }
+    runs.push(...tokenize(state.meaning.trim(), reg));
+    const ls = wrapRuns(runs, maxW), lh = size * 1.17;
+    const top = state.meaningY;
+    // double vertical bar: always spans exactly from the top of the first line to the bottom of the last line
+    ctx.font = reg;
+    const capH = ctx.measureText('Hd').actualBoundingBoxAscent || size * 0.75;
+    const desc = ctx.measureText('gjpy').actualBoundingBoxDescent || size * 0.2;
+    const barTop = top - capH - 6, barBottom = top + (ls.length - 1) * lh + desc + 6;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(80, barTop, 4, barBottom - barTop);   // Premiere shapes at x 82 and 96
+    ctx.fillRect(94, barTop, 4, barBottom - barTop);
+    // preview-only warning when the paragraph runs into the logo (never drawn into the export)
+    if (!exporting && barBottom > state.logoY - 75) {
+      ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = '#ff5a4f'; ctx.font = `700 30px ${FONT_MEAN}`;
+      ctx.fillText('⚠ Teks makna terlalu panjang, menabrak logo. Pendekkan teksnya.', 40, 40);
+      ctx.restore(); ctx.fillStyle = '#fff';
+    }
+    ls.forEach((l, i) => {
+      let x = x0;
+      l.forEach(r => { ctx.font = r.font; ctx.fillText(r.t, x, top + i * lh); x += r.w; });
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // lyrics (hidden while the meaning is showing)
+  const cur = ma > 0 ? null : currentLyric(t);
+  if (cur && !lines[cur.idx].gap) {
+    const ln = lines[cur.idx];
+    ctx.globalAlpha = fade(t, cur.start, cur.end, 0.25);
+    let y = state.lyricY;
+    if (ln.kanji) drawCentered(ln.kanji, `400 ${state.kanjiSize}px ${FONT_JP}`, state.kanjiSize, y - state.romajiSize * 1.6, 960, '#fff');
+    let romH = 0;
+    if (ln.romaji) romH = drawCentered(ln.romaji, `300 ${state.romajiSize}px ${FONT_LYR}`, state.romajiSize, y, 720, '#fff');
+    const extra = Math.max(0, romH - state.romajiSize * 1.35);
+    if (ln.indo) drawCentered(ln.indo, `300 ${state.indoSize}px ${FONT_LYR}`, state.indoSize, y + extra + state.indoGap, 780, '#fff', 1.45);
+    ctx.globalAlpha = 1;
+  }
+
+  // logo watermark ("ongaku white.png", 1024x1024 at 40%, centre 539,1714)
+  if (LOGO.complete && LOGO.naturalWidth) {
+    const s = LOGO.naturalWidth * state.logoScale / 100;
+    ctx.drawImage(LOGO, 539 - s / 2, state.logoY - s / 2, s, s);
+  }
+  // video credit line
+  if (state.showCredit && state.credit && state.credit.trim()) {
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.font = `300 ${state.creditSize}px ${FONT_MEAN}`;
+    ctx.fillText(state.credit.trim(), W / 2, state.creditY);
+    ctx.textAlign = 'left';
+  }
+}
+function redraw() { draw(Math.max(0, getT())); updateTransport(getT()); }
+
+/* ---------- main loop ---------- */
+let scrubbing = false;
+function updateTransport(t) {
+  if (!scrubbing) $('scrub').value = t;
+  $('time').textContent = fmt(Math.max(0, t)) + ' / ' + fmt(state.duration);
+  const cur = currentLyric(t);
+  document.querySelectorAll('.lrow').forEach(r => {
+    r.classList.toggle('cur', !!cur && +r.dataset.i === cur.idx);
+    r.classList.toggle('next', syncIdx >= 0 && +r.dataset.i === syncIdx);
+  });
+}
+function loop() {
+  const t = getT();
+  if (playing) {
+    if (sepAudio() && vid.src && Math.abs((aud.currentTime - state.audioOffset) - t) > 0.15) aud.currentTime = state.audioOffset + t;
+    if (t >= state.duration) { if (exporting) finishExport(); pause(); seek(state.duration); }
+  }
+  draw(Math.max(0, Math.min(t, state.duration)));
+  updateTransport(t);
+  if (exporting) $('status').textContent = 'Mengekspor… ' + Math.min(100, Math.round(t / state.duration * 100)) + '%. Biarkan tab ini tetap terbuka dan terlihat.';
+  requestAnimationFrame(loop);
+}
+
+/* ---------- transport ---------- */
+$('bPlay').onclick = () => playing ? pause() : play();
+$('scrub').oninput = e => { scrubbing = true; seek(+e.target.value); };
+$('scrub').onchange = () => { scrubbing = false; };
+document.addEventListener('keydown', e => {
+  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+  if (e.code === 'Space' && syncIdx >= 0) { e.preventDefault(); markSync(); return; }
+  if (e.code === 'Backspace' && syncIdx > 0 && !typing) { e.preventDefault(); syncIdx--; state.times[syncIdx] = null; renderLyricList(); updateSyncBox(); return; }
+  if (e.code === 'Escape' && syncIdx >= 0) { stopSync(); return; }
+  if (e.code === 'Space' && !typing) { e.preventDefault(); playing ? pause() : play(); }
+});
+
+/* ---------- tap sync ---------- */
+function updateSyncBox() {
+  const box = $('syncBox');
+  if (syncIdx < 0) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  const ln = lines[syncIdx];
+  box.innerHTML = `<b>Mode sinkron.</b> Tekan <b>SPASI</b> atau tombol <b>KETUK</b> tepat saat baris ini mulai dinyanyikan:<br>` +
+    `<span style="color:var(--accent)">${syncIdx + 1}/${lines.length}: ${ln.gap ? '(jeda)' : esc(ln.romaji)}</span><br>` +
+    `<button class="primary" id="tapBtn">KETUK</button>` +
+    `<div class="btns"><button id="tapUndo">↩ Ulangi baris sebelumnya</button><button id="tapStop">■ Berhenti</button></div>` +
+    `<small>Keyboard: Backspace = ulangi baris sebelumnya · Esc = berhenti</small>`;
+  // pointerdown, not click: fires the moment the finger touches, so the timing is not delayed
+  $('tapBtn').onpointerdown = e => { e.preventDefault(); markSync(); };
+  $('tapUndo').onclick = () => { if (syncIdx > 0) { syncIdx--; state.times[syncIdx] = null; renderLyricList(); updateSyncBox(); } };
+  $('tapStop').onclick = () => stopSync();
+}
+function markSync() {
+  state.times[syncIdx] = round2(getT());
+  syncIdx++;
+  renderLyricList(); save();
+  if (syncIdx >= lines.length) { stopSync(); setStatus('Sinkron selesai. Waktu tiap baris bisa diubah di daftar.'); }
+  else updateSyncBox();
+}
+function stopSync() { syncIdx = -1; updateSyncBox(); renderLyricList(); }
+$('bSync').onclick = async () => {
+  if (!lines.length) { setStatus('Isi lirik dulu.'); return; }
+  document.activeElement.blur();
+  syncIdx = 0; updateSyncBox();
+  $('syncBox').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  seek(Math.max(0, state.meaningEnd - 2));
+  await play();
+};
+$('bClearTimes').onclick = () => {
+  if (!confirm('Hapus semua waktu lirik?')) return;
+  state.times = lines.map(() => null); save(); renderLyricList(); redraw();
+};
+
+/* ---------- auto sync: find where each sung phrase starts ----------
+   Runs entirely in the browser; no lyrics or audio leave the computer.
+   1. Render the song segment through a band-pass (300–3400 Hz, the voice range), split into
+      mid (L+R, where the lead vocal sits) and side (L−R, mostly instruments). "Vocal energy" = mid − 0.7·side.
+   2. A phrase start is a sharp rise in vocal energy right after a dip (a breath).
+   3. Dynamic programming picks one rise per lyric line, in order, preferring strong rises and
+      gaps that match each line's length (syllable count of the romaji). */
+async function autoSyncAnalyze() {
+  const useAud = sepAudio() && audFile;
+  const file = useAud ? audFile : vidFile;
+  if (!file) throw new Error('Pilih video klip atau audio lagu dulu.');
+  const offset = useAud ? state.audioOffset : state.trimStart;
+  const tmp = new AudioContext();
+  const buf = await tmp.decodeAudioData(await file.arrayBuffer());
+  tmp.close();
+  const len = Math.min(state.duration, buf.duration - offset);
+  if (len <= 2) throw new Error('Potongan lagu terlalu pendek. Periksa "Mulai dari detik ke-".');
+  const sr = buf.sampleRate;
+  const off = new OfflineAudioContext(2, Math.ceil(len * sr), sr);
+  const src = off.createBufferSource(); src.buffer = buf;
+  const split = off.createChannelSplitter(2), merge = off.createChannelMerger(2);
+  src.connect(split);
+  const band = node => { const hp = off.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 300;
+    const lp = off.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3400; node.connect(hp); hp.connect(lp); return lp; };
+  const g = v => { const n = off.createGain(); n.gain.value = v; return n; };
+  // mid = (L+R)/2 → output channel 0, side = (L−R)/2 → output channel 1
+  const mid = g(1), side = g(1), l1 = g(0.5), r1 = g(0.5), l2 = g(0.5), r2 = g(-0.5);
+  const right = buf.numberOfChannels > 1 ? 1 : 0;
+  split.connect(l1, 0); split.connect(r1, right); l1.connect(mid); r1.connect(mid);
+  split.connect(l2, 0); split.connect(r2, right); l2.connect(side); r2.connect(side);
+  band(mid).connect(merge, 0, 0); band(side).connect(merge, 0, 1);
+  merge.connect(off.destination);
+  src.start(0, offset, len);
+  const out = await off.startRendering();
+  const M = out.getChannelData(0), S = out.getChannelData(1);
+  const hop = Math.round(sr * 0.02), n = Math.floor(M.length / hop);
+  const db = new Float32Array(n);
+  for (let f = 0; f < n; f++) {
+    let em = 0, es = 0;
+    for (let i = f * hop, e = i + hop; i < e; i++) { em += M[i] * M[i]; es += S[i] * S[i]; }
+    // mono files have side = 0, which simply leaves the band-passed energy
+    db[f] = 10 * Math.log10(Math.max(1e-9, (em - (right ? 0.7 * es : 0)) / hop));
+  }
+  const sm = new Float32Array(n);                       // 100 ms moving average
+  for (let f = 0; f < n; f++) { let s = 0, c = 0; for (let k = f - 2; k <= f + 2; k++) if (k >= 0 && k < n) { s += db[k]; c++; } sm[f] = s / c; }
+  const sorted = Array.from(sm).sort((a, b) => a - b), floor = sorted[Math.floor(n * 0.3)];
+  const rise = new Float32Array(n);
+  for (let f = 15; f < n - 15; f++) {
+    let after = 0, before = Infinity;
+    for (let k = f; k < f + 15; k++) after += sm[k];
+    after /= 15;
+    for (let k = f - 15; k < f; k++) before = Math.min(before, sm[k]);
+    rise[f] = after > floor ? after - before : 0;
+  }
+  const cands = [];
+  for (let f = 15; f < n - 15; f++) {
+    if (rise[f] < 3) continue;
+    let peak = true;
+    for (let k = f - 12; k <= f + 12; k++) if (k !== f && k >= 0 && k < n && rise[k] > rise[f]) { peak = false; break; }
+    if (peak) cands.push({ t: f * 0.02, s: Math.min(rise[f], 20) / 20 });
+  }
+  return { cands, len };
+}
+
+function syllables(s) { return Math.max(1, (s.toLowerCase().match(/[aiueo]+|n(?![aiueoy])/g) || []).length); }
+
+function autoSyncAlign(cands, start, end) {
+  const N = lines.length;
+  const syl = lines.map(l => l.gap ? 0 : syllables(l.romaji || l.indo || l.kanji));
+  const totalSyl = syl.reduce((a, b) => a + b, 0) || 1;
+  const rate = 0.95 * (end - start) / totalSyl;           // lines (incl. their held notes) fill the time
+  const expDur = syl.map(s => s ? s * rate : null);
+  const C = cands.filter(c => c.t >= start - 0.3 && c.t < end - 0.5);
+  if (C.length < N) return null;
+  const LAMBDA = 1.2;
+  const durPen = (d, i) => expDur[i] == null ? 0 : LAMBDA * Math.log(Math.max(0.3, d) / expDur[i]) ** 2;
+  const f = Array.from({ length: N }, () => new Float64Array(C.length).fill(-Infinity));
+  const back = Array.from({ length: N }, () => new Int32Array(C.length).fill(-1));
+  for (let j = 0; j < C.length; j++) f[0][j] = C[j].s - 1.5 * Math.max(0, C[j].t - start) / (end - start);
+  for (let i = 1; i < N; i++) for (let j = i; j < C.length; j++) {
+    let best = -Infinity, arg = -1;
+    for (let k = i - 1; k < j; k++) {
+      const d = C[j].t - C[k].t;
+      if (d < 0.6 || f[i - 1][k] === -Infinity) continue;
+      const v = f[i - 1][k] - durPen(d, i - 1);
+      if (v > best) { best = v; arg = k; }
+    }
+    if (arg >= 0) { f[i][j] = best + C[j].s; back[i][j] = arg; }
+  }
+  let bj = -1, bv = -Infinity;
+  for (let j = 0; j < C.length; j++) {
+    // the last line may be cut off by the end of the video, so only penalise it for being too long
+    const dl = end - C[j].t;
+    const v = f[N - 1][j] - (expDur[N - 1] != null && dl > expDur[N - 1] ? 0.5 * durPen(dl, N - 1) : 0);
+    if (v > bv) { bv = v; bj = j; }
+  }
+  if (bj < 0) return null;
+  const times = new Array(N);
+  for (let i = N - 1, j = bj; i >= 0; j = back[i][j], i--) times[i] = round2(C[j].t);
+  return times;
+}
+
+$('bAutoSync').onclick = async () => {
+  if (!lines.length) { setStatus('Isi lirik dulu (buka file romaji).'); return; }
+  if (state.times.some(t => t != null) && !confirm('Waktu lirik yang sudah ada akan diganti hasil sinkron otomatis. Lanjut?')) return;
+  const btn = $('bAutoSync'); btn.disabled = true;
+  setStatus('Menganalisis suara lagu… (bisa 5–30 detik)');
+  try {
+    const { cands, len } = await autoSyncAnalyze();
+    const start = Math.max(0, state.meaningEnd - 1.5), end = len;
+    let times = autoSyncAlign(cands, start, end);
+    let note = '';
+    if (!times) {      // too few detected phrase starts: spread by syllable count
+      const syl = lines.map(l => l.gap ? 4 : syllables(l.romaji || l.indo));
+      const tot = syl.reduce((a, b) => a + b, 0); let acc = start;
+      times = syl.map(s => { const t = round2(acc); acc += (end - start) * s / tot; return t; });
+      note = ' Awal frasa vokal kurang jelas, jadi waktunya dibagi rata menurut panjang baris. Periksa semua baris.';
+    }
+    state.times = times; save(); renderLyricList(); redraw();
+    setStatus(`Sinkron otomatis selesai: ${lines.length} baris.${note} Putar dan periksa; baris yang meleset bisa diubah waktunya di daftar atau dengan tombol ⏱ di sampingnya.`);
+  } catch (err) {
+    setStatus('Sinkron otomatis gagal: ' + err.message);
+  } finally { btn.disabled = false; }
+};
+
+/* ---------- export folder (e.g. the Google Drive for desktop folder) ----------
+   The folder handle is kept in IndexedDB so it is remembered between sessions. */
+const idb = (mode, fn) => new Promise((res, rej) => {
+  const open = indexedDB.open('ongaku', 1);
+  open.onupgradeneeded = () => open.result.createObjectStore('kv');
+  open.onerror = () => rej(open.error);
+  open.onsuccess = () => { const tx = open.result.transaction('kv', mode); const r = fn(tx.objectStore('kv')); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); };
+});
+let exportDir = null;
+idb('readonly', s => s.get('exportDir')).then(h => { exportDir = h || null; showExportDir(); }).catch(() => {});
+if (!window.showDirectoryPicker) $('bExportDir').style.display = 'none';   // HP: hasil ekspor masuk ke Unduhan
+$('bTogglePrev').onclick = () => {
+  const hide = document.body.classList.toggle('hidePrev');
+  $('bTogglePrev').textContent = hide ? 'Tampilkan pratinjau' : 'Sembunyikan pratinjau';
+};
+function showExportDir() { $('bExportDir').textContent = exportDir ? '📁 ' + exportDir.name : '📁 Folder ekspor'; }
+$('bExportDir').onclick = async () => {
+  if (!window.showDirectoryPicker) { setStatus('Browser ini tidak mendukung pilih folder. Hasil ekspor tetap masuk ke Unduhan.'); return; }
+  try {
+    exportDir = await showDirectoryPicker({ id: 'ongaku-export', mode: 'readwrite' });
+    await idb('readwrite', s => s.put(exportDir, 'exportDir'));
+    showExportDir();
+    setStatus('Folder ekspor: ' + exportDir.name + '. Video dan caption hasil ekspor akan disimpan langsung ke sini.');
+  } catch (e) { if (e.name !== 'AbortError') setStatus('Gagal memilih folder: ' + e.message); }
+};
+async function exportDirReady() {
+  if (!exportDir) return null;
+  try {
+    if ((await exportDir.queryPermission({ mode: 'readwrite' })) === 'granted') return exportDir;
+    if ((await exportDir.requestPermission({ mode: 'readwrite' })) === 'granted') return exportDir;
+  } catch (e) { /* folder moved or deleted */ }
+  setStatus('Izin ke folder ekspor tidak diberikan, jadi hasil ekspor masuk ke Unduhan.');
+  return null;
+}
+async function writeToDir(dir, name, blob) {
+  const fh = await dir.getFileHandle(name, { create: true });
+  const w = await fh.createWritable(); await w.write(blob); await w.close();
+}
+
+/* ---------- export ---------- */
+let rec, chunks = [], recMime = '';
+$('bExport').onclick = async () => {
+  if (exporting) return;
+  if (!vid.src) { setStatus('Pilih video klip dulu.'); return; }
+  const dir = await exportDirReady();   // ask for folder access first, while the click still counts as a user action
+  stopSync(); pause();
+  ensureAudio(); await actx.resume(); updateGains();
+  await document.fonts.ready;
+  const stream = cv.captureStream(30);
+  dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+  const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  recMime = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  rec = new MediaRecorder(stream, { mimeType: recMime, videoBitsPerSecond: 14_000_000, audioBitsPerSecond: 192_000 });
+  chunks = [];
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    const blob = new Blob(chunks, { type: recMime || 'video/webm' });
+    const ext = recMime.includes('mp4') ? 'mp4' : 'webm';
+    const base = 'ongakunisme-' + (state.title || 'video').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const name = base + '.' + ext;
+    let where = 'folder Unduhan';
+    try {
+      if (!dir) throw 0;
+      await writeToDir(dir, name, blob);
+      if (state.caption.trim()) await writeToDir(dir, base + '-caption.txt', new Blob([state.caption.trim() + '\r\n'], { type: 'text/plain' }));
+      where = 'folder ' + dir.name + (state.caption.trim() ? ' (beserta caption)' : '');
+    } catch (e) {
+      if (dir) setStatus('Gagal menyimpan ke folder ekspor, jadi disimpan ke Unduhan.');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    }
+    setStatus('Selesai: ' + name + ' (' + (blob.size / 1048576).toFixed(1) + ' MB) disimpan ke ' + where + '.' + (ext === 'webm' ? ' Format WebM; TikTok menerimanya, atau ubah ke MP4 di CapCut.' : ''));
+    $('bExport').disabled = false;
+  };
+  seek(0);
+  await Promise.all([waitSeeked(vid), waitSeeked(aud)]);
+  $('bExport').disabled = true;
+  exporting = true;
+  rec.start(500);
+  await play();
+};
+function finishExport() {
+  exporting = false;
+  setTimeout(() => rec && rec.state !== 'inactive' && rec.stop(), 250);
+}
+
+/* ---------- project ---------- */
+$('bSaveProj').onclick = () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'proyek-' + (state.title || 'ongakunisme').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.json'; a.click();
+};
+$('bLoadProj').onclick = () => $('fProj').click();
+$('fProj').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    state = Object.assign({}, DEFAULTS, JSON.parse(await f.text()));
+    const cut = state.duration > MAX_DURATION;
+    save(); init();
+    setStatus('Proyek dibuka: ' + f.name + (cut ? ' (durasi dipotong jadi 60 detik)' : '') + (state.bagianLagu ? ' | Bagian lagu: ' + state.bagianLagu : ''));
+  }
+  catch (err) { setStatus('File proyek tidak bisa dibaca.'); }
+};
+$('bNewProj').onclick = () => {
+  if (!confirm('Mulai proyek baru? Teks dan waktu lirik yang sekarang akan dikosongkan (tata letak tetap).')) return;
+  const keep = {}; Object.keys(LAYOUT).forEach(k => keep[k] = state[k]);
+  state = Object.assign({}, DEFAULTS, keep, { times: [] }); save(); init();
+};
+$('bResetLayout').onclick = () => { Object.assign(state, LAYOUT); save(); bindInputs(); redraw(); };
+
+function setStatus(s) { $('status').textContent = s; }
+function init() { bindInputs(); parseLyrics(); seek(0); }
+init();
+document.fonts.ready.then(redraw);
+requestAnimationFrame(loop);
+
+/* ---------- open lyric .txt files ---------- */
+let lyricTarget = 'indo';
+$('bLoadRomaji').onclick = () => { lyricTarget = 'romaji'; $('fLyrics').click(); };
+$('bLoadIndo').onclick = () => { lyricTarget = 'indo'; $('fLyrics').click(); };
+$('bLoadPair').onclick = () => { lyricTarget = 'pair'; $('fLyrics').click(); };
+
+// "romaji above, translation below" in one file → "romaji | indonesia" lines
+function pairLines(fileLines) {
+  const out = [];
+  for (let i = 0; i < fileLines.length; i++) {
+    const l = fileLines[i];
+    if (l === '-') { out.push('-'); continue; }
+    const next = fileLines[i + 1];
+    if (next !== undefined && next !== '-') { out.push(l + ' | ' + next); i++; }
+    else out.push(l + ' | ');
+  }
+  return out;
+}
+$('fLyrics').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  const fileLines = (await f.text()).replace(/^﻿/, '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  let warned = false;
+  if (fileLines.some(l => l.includes('|'))) {
+    state.lyricsRaw = fileLines.join('\n');
+  } else if (lyricTarget === 'pair') {
+    const out = pairLines(fileLines);
+    state.lyricsRaw = out.join('\n');
+    const odd = out.filter(l => l.endsWith(' | ')).length;
+    if (odd) { warned = true; setStatus(`Perhatian: ${odd} baris romaji tidak punya terjemahan di bawahnya (jumlah baris ganjil). Periksa urutan atas-bawahnya.`); }
+    else { warned = true; setStatus(`Lirik dibuka: ${f.name} (${out.filter(l => l !== '-').length} pasang romaji + terjemahan).`); }
+  } else {
+    parseLyrics();
+    const n = Math.max(lines.length, fileLines.length);
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const cur = lines[i] || { kanji: '', romaji: '', indo: '', gap: false };
+      if (cur.gap && fileLines[i] === undefined) { out.push('-'); continue; }
+      const romaji = lyricTarget === 'romaji' ? (fileLines[i] || '') : cur.romaji;
+      const indo = lyricTarget === 'indo' ? (fileLines[i] || '') : cur.indo;
+      out.push((cur.kanji ? cur.kanji + ' | ' : '') + romaji + ' | ' + indo);
+    }
+    state.lyricsRaw = out.join('\n');
+    const other = lyricTarget === 'romaji' ? lines.filter(l => l.indo).length : lines.filter(l => l.romaji).length;
+    if (other && other !== fileLines.length) warned = true, setStatus(`Perhatian: file ini ${fileLines.length} baris, sedangkan ${lyricTarget === 'romaji' ? 'terjemahan' : 'romaji'} yang ada ${other} baris. Periksa pasangannya.`);
+  }
+  document.querySelector('[data-k="lyricsRaw"]').value = state.lyricsRaw;
+  parseLyrics(); save(); redraw();
+  if (!warned) setStatus(`Lirik dibuka: ${f.name} (${fileLines.length} baris).`);
+};
+
+/* ---------- caption copy ---------- */
+$('bCopyCaption').onclick = async () => {
+  if (!state.caption.trim()) { setStatus('Caption masih kosong.'); return; }
+  await navigator.clipboard.writeText(state.caption.trim());
+  setStatus('Caption disalin. Tinggal tempel di TikTok/Instagram.');
+};
+</script>
+
+<script type="module">
+/* ---------- AI Writer: meaning + caption via the Claude API (user's own key) ---------- */
+import Anthropic from 'https://esm.sh/@anthropic-ai/sdk';
+
+const KEY_STORE = 'ongaku-anthropic-key';
+const keyInput = $('apiKey');
+keyInput.value = localStorage.getItem(KEY_STORE) || '';
+$('bSaveKey').onclick = () => { localStorage.setItem(KEY_STORE, keyInput.value.trim()); setStatus('API key disimpan di komputer ini.'); };
+$('bClearKey').onclick = () => { localStorage.removeItem(KEY_STORE); keyInput.value = ''; setStatus('API key dihapus.'); };
+
+// Same rules as gaya-tulisan.md (kept in sync by hand).
+const STYLE = String.raw`Kamu adalah penulis untuk akun TikTok/Instagram "Ongakunisme" ("Telling a story behind Japanese song"): lagu anime dan J-pop, kebanyakan nostalgia era 2000-an, ditulis ulang menjadi renungan hidup berbahasa Indonesia. Nada: hangat, puitis, tenang, jujur soal luka dan harapan. Tidak menggurui, tidak jualan, tanpa emoji, tanpa ajakan follow/like.
+
+Tulis dua teks untuk lagu yang diberikan.
+
+1) meaning: teks makna yang tampil di awal video. Bahasa Indonesia, 35-55 kata (batas keras 60, kalau lebih teks menabrak logo), satu paragraf. Editor sudah menulis judul lagu tebal dalam kutip di depannya, jadi JANGAN diawali judul; mulailah dengan kata kerja yang melanjutkan judul, misalnya "mengingatkan kita bahwa...", "menggambarkan perasaan...", "bercerita tentang...". Jelaskan makna lagu (tema, perasaan, situasi), boleh dikaitkan sedikit dengan anime-nya, tutup dengan satu kalimat pesan.
+Contoh: ['Life Is Like a Boat'] mengingatkan kita bahwa setiap orang sedang menahan ombaknya sendiri. Bahwa kesepian yang kita takutkan ternyata bukan hanya milik kita. Harapan bahwa suatu hari, kita menemukan seseorang yang akan mengerti ombak kita.
+Contoh: ['Ambivalent'] menggambarkan perasaan yang saling bertentangan (ambivalen) dalam hati seseorang ketika ia tertarik pada orang lain tetapi tidak benar-benar bisa mendekatinya. Lagu ini berbicara tentang kagum, cinta yang diam-diam, dan perasaan yang bertentangan antara ingin mendekat tetapi juga takut atau tidak mampu melangkah lebih jauh.
+(Bagian dalam kurung siku hanya menunjukkan judul yang ditambahkan editor; jangan tulis judul di output.)
+
+2) caption: caption unggahan. Bahasa Indonesia, 120-220 kata, renungan dengan sudut pandang "kita" (kadang "kamu"). Alur: situasi hidup yang dikenal banyak orang, lalu luka atau keraguan, lalu titik balik, lalu kalimat penutup yang menguatkan. Kalimat pendek berirama, boleh mengulang kata untuk penekanan. Boleh menyinggung simbol dari lagu/anime, tapi jangan mengutip lirik. Akhiri dengan baris persis berformat:
+Song Title : <Judul> - <Penyanyi> #ongakunisme #<animetanpaspasi> #anime #nostalgia #nostalgic
+(4-6 hashtag: selalu #ongakunisme, lalu nama anime huruf kecil tanpa spasi, lalu yang cocok dari #anime #animesong #animeost #nostalgia #nostalgic; lagu non-anime pakai #japanesesong #japanesemusic.)
+Contoh caption: Ada saatnya kita merasa seperti sedang tenggelam. Semakin dalam kita masuk ke dalam pikiran sendiri, semakin sulit menemukan jalan untuk kembali. Kita kehilangan arah, kehilangan seseorang, bahkan mungkin kehilangan alasan untuk terus berjalan. Tapi terkadang, di tengah gelapnya tempat itu, masih ada satu hal yang membuat kita terus bergerak. Seseorang yang ingin kita temui lagi. Seseorang yang tidak ingin kita biarkan tenggelam sendirian. Karena mungkin, menjadi kuat bukan berarti kita tidak pernah jatuh. Tapi tentang tetap menyelam dan bernapas, menghadapi semua rasa sakit itu, sampai akhirnya menemukan jalan untuk kembali ke permukaan. Song Title : Diver - NICO Touches the Walls #ongakunisme #anime #nostalgia #naruto #narutoshippuden
+
+Larangan: jangan mengutip, menerjemahkan, atau memparafrasekan baris lirik; jangan mengarang fakta (tahun, episode, nama karakter) kalau tidak yakin, lebih baik tidak disebut.`;
+
+const SCHEMA = {
+  type: 'object',
+  properties: { meaning: { type: 'string' }, caption: { type: 'string' } },
+  required: ['meaning', 'caption'],
+  additionalProperties: false,
+};
+
+function setField(k, v) {
+  state[k] = v;
+  const el = document.querySelector(`[data-k="${k}"]`); if (el) el.value = v;
+}
+
+$('bAI').onclick = async () => {
+  const apiKey = (localStorage.getItem(KEY_STORE) || keyInput.value).trim();
+  if (!apiKey) { setStatus('Isi dan simpan API key dulu di bagian "Pengaturan AI".'); return; }
+  if (!state.title.trim()) { setStatus('Isi judul lagu dulu.'); return; }
+  if ((state.meaning.trim() || state.caption.trim()) && !confirm('Makna dan caption yang sekarang akan diganti hasil AI. Lanjut?')) return;
+
+  const btn = $('bAI'); btn.disabled = true; btn.textContent = 'AI sedang menulis…';
+  setStatus('AI sedang menulis makna dan caption (biasanya 20–60 detik)…');
+  try {
+    const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+    const res = await client.beta.messages.create({
+      model: 'claude-opus-5-5',
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'high', format: { type: 'json_schema', schema: SCHEMA } },
+      system: STYLE,
+      messages: [{
+        role: 'user',
+        content: `Lagu: ${state.title.trim()}${state.artist.trim() ? ' - ' + state.artist.trim() : ''}\n` +
+          `Anime/sumber: ${state.anime.trim() || '(tidak disebut)'}\n` +
+          `Catatan dari pemilik akun: ${$('aiNote').value.trim() || '(tidak ada)'}`,
+      }],
+    });
+    if (res.stop_reason === 'refusal') { setStatus('AI menolak permintaan ini. Coba ubah catatan atau judulnya.'); return; }
+    if (res.stop_reason === 'max_tokens') { setStatus('Jawaban AI terpotong. Coba lagi.'); return; }
+    const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    const out = JSON.parse(text);
+    setField('meaning', out.meaning.trim());
+    setField('caption', out.caption.trim());
+    const words = out.meaning.trim().split(/\s+/).length;
+    setField('meaningEnd', words < 45 ? 12 : words <= 55 ? 15 : 18);
+    save(); redraw();
+    setStatus(`Selesai: makna ${words} kata, caption ${out.caption.trim().split(/\s+/).length} kata. Periksa dan sunting bila perlu.`);
+  } catch (err) {
+    if (err instanceof Anthropic.AuthenticationError) setStatus('API key ditolak. Periksa lagi key-nya.');
+    else if (err instanceof Anthropic.RateLimitError) setStatus('Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.');
+    else if (err instanceof Anthropic.APIConnectionError) setStatus('Tidak bisa terhubung ke Anthropic. Periksa koneksi internet.');
+    else if (err instanceof Anthropic.APIError) setStatus('Error dari Anthropic (' + err.status + '): ' + err.message);
+    else setStatus('Gagal membuat teks: ' + err.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '✨ Buat makna & caption dengan AI';
+  }
+};
+</script>
+</body>
+</html>
