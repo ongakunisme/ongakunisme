@@ -400,7 +400,7 @@ let vidFile = null, audFile = null;
 $('fVideo').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   vidFile = f;
-  vid.src = URL.createObjectURL(f);
+  vid.src = URL.createObjectURL(f); hasLastFrame = false;
   vid.onloadedmetadata = () => {
     setStatus('Video dimuat: ' + f.name + ' (' + fmt(vid.duration) + ')');
     seek(getT());
@@ -417,6 +417,7 @@ $('fAudio').onchange = e => {
 };
 
 /* ---------- drawing ---------- */
+const lastFrame = document.createElement('canvas'); let hasLastFrame = false;
 const FONT_MEAN = 'Montserrat, "Segoe UI", sans-serif';
 const FONT_LYR = '"Josefin Sans", "Segoe UI", sans-serif';
 const FONT_JP = '"Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif';
@@ -468,8 +469,16 @@ function draw(t) {
   const vr = (vid.videoWidth && vid.videoHeight) ? vid.videoWidth / vid.videoHeight : 16 / 9;
   const dw = W * state.clipScale / 100, dh = dw / vr;
   const dx = (W - dw) / 2 + state.panX, dy = state.clipCenterY - dh / 2;
-  if (vid.src && vid.readyState >= 2 && vid.videoWidth) {
-    ctx.drawImage(vid, dx, dy, dw, dh);
+  // While the video is seeking or buffering it has no frame to give: keep showing the last good frame
+  // (or black) instead of the "pick a video" placeholder, so it never ends up in an export.
+  const ready = vid.src && vid.readyState >= 2 && vid.videoWidth;
+  if (ready) {
+    if (lastFrame.width !== vid.videoWidth) { lastFrame.width = vid.videoWidth; lastFrame.height = vid.videoHeight; }
+    lastFrame.getContext('2d').drawImage(vid, 0, 0);
+    hasLastFrame = true;
+  }
+  if (vid.src) {
+    if (ready || hasLastFrame) ctx.drawImage(ready ? vid : lastFrame, dx, dy, dw, dh);
     // feathered black mattes on the clip's top and bottom edges (Premiere: two Color Mattes, mask feather 174)
     const f = state.clipFade;
     if (f > 0) {
@@ -820,6 +829,9 @@ $('bExport').onclick = async () => {
   };
   seek(0);
   await Promise.all([waitSeeked(vid), waitSeeked(aud)]);
+  // start recording only once the first video frame is really there
+  for (let i = 0; i < 100 && vid.readyState < 2; i++) await new Promise(r => setTimeout(r, 50));
+  redraw();
   $('bExport').disabled = true;
   exporting = true;
   rec.start(500);
